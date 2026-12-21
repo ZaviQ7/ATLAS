@@ -95,6 +95,18 @@ def collect_models():
                 if item and item['signal'] and 'recheck' not in item and 240<=now-item['captured']<=600:
                     quotes = (high_book if high else a.book)(city,day)[1]
                     a.confirm(item,quotes,int(time.time()))
+                    # When v5 diagnostics exist, never confirm against a stale or
+                    # already excluded bracket. Preserve the original forecast.
+                    wx=record.get('intraday',{}).get(city,{})
+                    if 'paper' in item and (m.ROOT/'feeds.py').is_file():
+                        ticker=item['paper'][0]
+                        lo,hi=quotes[ticker][:2]
+                        if not wx.get('feeds') or wx.get('error') or not 0<=time.time()-wx.get('stamp',0)<=1200:
+                            item['blocked']='stale observation'
+                        elif (high and math.floor(wx['max']+.5)>hi) or (not high and math.floor(wx['min']+.5)<lo):
+                            item['blocked']='bracket outside observed range'
+                        if item.get('blocked'):
+                            item.pop('paper')
                     notify = 'paper' in item
                 elif not item and (600<=elapsed<1080 if high else 60<=elapsed<90):
                     if weather is None:
