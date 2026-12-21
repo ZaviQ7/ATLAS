@@ -6,6 +6,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from urllib.request import Request,urlopen
 import atlas as a
+import madis
 
 DB=Path.home()/'synoptic_weather_listener/data/synoptic.sqlite3'
 STATIONS=[s for s,_ in a.SITES.values()]
@@ -108,9 +109,8 @@ def collect(url,need_model):
         local,status['Synoptic']=synoptic(now)
     except (sqlite3.Error,OSError) as exc:
         local,status['Synoptic']=[],type(exc).__name__
-    jobs={'METAR':lambda:json.loads(fetch(url))}
+    jobs={'METAR':lambda:json.loads(fetch(url)),madis.NAME:madis.collect}
     if any(not any(r['icaoId']==s and 0<=now-r['obsTime']<=600 for r in local) for s in STATIONS):
-        jobs['IEM ASOS']=lambda:iem(fetch(IEM))
         if (a.m.ROOT/'synoptic.token').is_file():
             jobs['Synoptic API']=request_direct
     if need_model:
@@ -128,8 +128,17 @@ def collect(url,need_model):
     metars=output.get('METAR',[])
     for r in metars:
         r['source']='METAR'
+    # Try the slower archive only if a station lacks fresh coverage.
+    candidates=output.get(madis.NAME,[])+output.get('Synoptic API',[])+local+metars
+    if any(not any(r.get('icaoId')==s and r.get('temp') is not None and
+                   0<=now-r['obsTime']<=1200 for r in candidates) for s in STATIONS):
+        try:
+            output['IEM ASOS']=iem(fetch(IEM))
+            status['IEM ASOS']='OK'
+        except Exception as exc:
+            status['IEM ASOS']=type(exc).__name__
     # A routine METAR wins timestamp ties over lower-precision reports.
-    rows=output.get('IEM ASOS',[])+output.get('Synoptic API',[])+local+metars
+    rows=output.get('IEM ASOS',[])+output.get('Synoptic API',[])+local+output.get(madis.NAME,[])+metars
     details={}
     for c,(s,_) in a.SITES.items():
         recent=[r for r in rows if r['icaoId']==s and 0<=now-r['obsTime']<=86400 and r.get('temp') is not None]
@@ -142,6 +151,8 @@ def collect(url,need_model):
             prev=next((x for x in reversed(recent) if x['source']=='METAR' and 0<=r['obsTime']-x['obsTime']<=4500),None)
             if prev:
                 for k in ('dewp','wspd','clouds','cover'):
+                    if k=='clouds' and r.get('cover'):
+                        continue
                     if r.get(k) is None:
                         r[k]=prev.get(k)
     return rows,details,output.get('HRRR',{})
