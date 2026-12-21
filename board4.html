@@ -17,10 +17,13 @@ td.bar{background:linear-gradient(90deg,#23514c var(--n),transparent var(--n));c
 #wx b{font-size:21px} #wx div{min-width:21%}#wx small{font-size:12px}
 @media(max-width:480px){#wx b{font-size:17px}#wx{gap:5px}#wx small{font-size:11px}#markets td,#markets th{font-size:11px}}
 </style>
-<header><strong><span>◭</span> ATLAS</strong><small class=tiny>PAPER TRADING / V4</small><small id=health>Connecting…</small></header>
+<header><strong><span>◭</span> ATLAS</strong><small class=tiny>PAPER TRADING / V5</small><small id=health>Connecting…</small></header>
 <nav><div><button id=hi>Daily highs</button> <button id=lo>Daily lows</button></div><select id=city aria-label=Station></select></nav>
 <section><div class=line><h2 id=st>Station</h2><small id=age></small></div>
-<div id=wx></div><small id=note></small></section>
+<div id=wx></div><small id=note></small><p id=feeds></p>
+<details><summary>Feed diagnostics</summary><p id=diag></p></details></section>
+<section style="margin-top:12px"><div class=line><h2>Hourly outlook</h2><small id=run></small></div>
+<div id=sky></div><small>Open-Meteo · gfs_hrrr forecast, independent of ATLAS probabilities. All times Eastern.</small></section>
 <div class=pair><section><div class=line><h2 id=title>Forecast</h2><small id=quote></small></div><div id=markets></div></section>
 <section><h2>Settled profit · all five cities</h2><div id=profit></div><h2>Open paper positions</h2><div id=positions></div></section></div>
 <p>Original paper strategy · all five cities</p><div id=metrics class=grid></div>
@@ -28,7 +31,7 @@ td.bar{background:linear-gradient(90deg,#23514c var(--n),transparent var(--n));c
 <div class=pair><section><h2>City results</h2><div id=cities></div></section>
 <section><h2>Calibration · YES brackets</h2><div id=cal></div></section></div>
 <section><h2>Collector health</h2><div id=storage></div><p id=issues></p></section>
-<footer>Times shown in Eastern time. Original probabilities stay fixed. Live estimates use available airport METARs, which can miss extremes or differ from Kalshi settlement. Paper entries and calibration use the original forecasts. Market columns are YES bid and ask in cents. Late forecasts and the separate Miami lag test are excluded from performance. Paper costs include 3¢ for fees and slippage. Data refreshes every 2 minutes.</footer>
+<footer>Times shown in Eastern time. Original probabilities stay fixed. Live estimates use available station reports, which can miss extremes or differ from Kalshi settlement. Paper entries and calibration use the original forecasts. Market columns are YES bid and ask in cents. Late forecasts and the separate Miami lag test are excluded from performance. Paper costs include 3¢ for fees and slippage. Data refreshes every 2 minutes.</footer>
 <script>
 const $=id=>document.getElementById(id),names={MIA:'Miami',ATL:'Atlanta',PHIL:'Philadelphia',AUS:'Austin',PHX:'Phoenix'}
 const token=location.hash.slice(1)||sessionStorage.atlas
@@ -51,14 +54,20 @@ function draw(){
  $('metrics').innerHTML=[['Forecasts',valid.length],['Settled trades',closed.length],['Net profit',money(net)],['Return on cost',cost?pct(net/cost):'—']].map(([h,v])=>'<section><small>'+h+'</small><b>'+v+'</b></section>').join('')
  const city=$('city').value,wx=data.wx[city],day=data.dates[city],kind=prefix?'high':'low'
  const now=Date.now()/1000, age=wx?.stamp?Math.max(0,Math.floor((now-wx.stamp)/60)):null
- const fresh=age!=null&&!wx.error&&now-wx.stamp<=5400&&now-wx.checked<=900
+ const fresh=age!=null&&!wx.error&&now-wx.stamp<=1200&&now-wx.checked<=900
  const model=fresh?wx[kind]:null
  $('st').textContent=names[city]+' · '+(wx?.station||'station')+' · '+day
- $('age').className=fresh?'good':'warn'
- $('age').textContent=age==null?'Waiting for same-day METAR':(fresh?'':'Stale · ')+fmt(wx.stamp)+' · '+age+'m ago'
+ $('age').className=fresh&&age<=10?'good':'warn'
+ $('age').textContent=age==null?'Waiting for airport data':(fresh?'':'Stale · ')+fmt(wx.stamp)+' · '+age+'m ago'
  const f=v=>v==null?'—':Number(v.toFixed(1))+'°F'
  $('wx').innerHTML=[['Latest',wx?.temp],['Low so far',wx?.min],['High so far',wx?.max],['Live '+kind,model?.median]].map(([l,v],j)=>'<div><small>'+l+'</small><b class="'+(j===3?'good':'')+'">'+f(v)+'</b></div>').join('')
- $('note').textContent=(wx?.error||(!fresh?'Live probabilities paused':wx.hours+' of '+wx.expected+' hours observed · checked '+fmt(wx.checked)))+' · Provisional airport observations'
+ $('note').textContent=(wx?.error||(!fresh?'Live probabilities paused':wx.hours+' of '+wx.expected+' hours observed · checked '+fmt(wx.checked)))+' · Provisional station data'
+ const sources=wx?.feeds?.times||{},status=wx?.feeds?.status||{}
+ $('feeds').textContent='Selected · '+(wx?.source||'Waiting')+'   /   '+Object.entries(sources).map(([k,t])=>k+' '+Math.max(0,Math.floor((now-t)/60))+'m').join(' · ')
+ $('diag').textContent=Object.entries(status).map(([k,v])=>k+' · '+v).join(' / ')||'Waiting for the next poll'
+ const h=wx?.outlook,points=h&&now-h.at<7200?h.points.filter(r=>r[0]>now):[]
+ $('run').textContent=h?'Fetched '+fmt(h.at):'Waiting for forecast'
+ $('sky').innerHTML=points.length?table(['ET','Temp','Cloud','Solar W/m²'],points.map(([t,v,c,r])=>[fmt(t).split(', ').at(-1),f(v),Math.round(c)+'%',Math.round(r)])):'<p>Hourly guidance unavailable or stale.</p>'
  let i=all.find(i=>i.k===key()&&i.day===day)
  if(live&&live.event!==i?.event)i=null
  const q=live?.book||i?.quotes
@@ -70,7 +79,10 @@ function draw(){
  const pairs=done.filter(i=>i.checkpoint)
  const score=(i,p)=>sum(Object.entries(p).map(([k,v])=>(v-Number(k===i.winner))**2))
  $('paired').textContent=(pairs.length?'Original '+mean(pairs.map(i=>score(i,i.probs))).toFixed(3)+' · Updated '+mean(pairs.map(i=>score(i,i.checkpoint.probs))).toFixed(3)+' · '+pairs.length+' paired events. ':'Awaiting paired settlements. ')+'Brier score, lower is better. Updates get later observations at '+(prefix?'3 PM':'6 AM')+' local standard time.'
- $('markets').innerHTML+=i?'<p>Original observation '+fmt(i.weather[1])+' · saved '+fmt(i.captured)+' · '+(i.late?'Late • observation only':i.paper?'Paper entry recorded':i.signal?'Signal • no confirmed entry':'No qualifying entry')+'</p>':'<p>Waiting for the original '+(prefix?'morning':'overnight')+' forecast.</p>'
+ const liquid=done.filter(o=>Object.values(o.quotes).every(v=>v[2]>0&&v[2]<v[3]&&v[3]<1))
+ const delta=liquid.map(o=>{let mid=Object.fromEntries(Object.entries(o.quotes).map(([k,v])=>[k,(v[2]+v[3])/2])),total=sum(Object.values(mid));for(let k in mid)mid[k]/=total;return score(o,o.probs)-score(o,mid)})
+ $('paired').textContent+=' Original minus normalized market midpoint Brier: '+(delta.length?mean(delta).toFixed(3)+' over '+delta.length+' liquid events (negative favors ATLAS).':'waiting for two-sided settled markets.')
+ $('markets').innerHTML+=i?'<p>Original observation '+fmt(i.weather[1])+' · saved '+fmt(i.captured)+' · '+(i.late?'Late • observation only':i.paper?'Paper entry recorded':i.blocked?'Blocked • '+i.blocked:i.signal?'Signal • no confirmed entry':'No qualifying entry')+'</p>':'<p>Waiting for the original '+(prefix?'morning':'overnight')+' forecast.</p>'
  let series=[0],days=[...new Set(closed.map(i=>i.day))]
  for(let d of days)series.push(series.at(-1)+sum(closed.filter(i=>i.day===d).map(pnl)))
  let min=Math.min(...series),max=Math.max(...series),y=v=>120-105*(v-min)/(max-min||1)
