@@ -10,6 +10,40 @@ from urllib.parse import urlencode
 import feeds
 
 
+def explain(payload):
+    # Never print raw error bodies, which may echo credentials.
+    msg=str(payload.get('SUMMARY',{}).get('RESPONSE_MESSAGE','')).lower()
+    for words,reason in [
+        (('invalid token',),'Unrecognized public token.'),
+        (('mesonet api access','weather api access'),'Weather API disabled on this contract.'),
+        (('origin','referer','referrer','ip address'),'Credential origin or network restriction.'),
+        (('quota','usage limit','rate limit'),'Account limit reached.'),
+        (('hfmetar','high frequency'),'High-frequency data permission.'),
+        (('requested','history earlier'),'Query or dataset permission.'),
+        (('unauthorized','access settings'),'Check Customer & contract > Access.')]:
+        if any(word in msg for word in words):
+            print(reason)
+            return
+
+
+def standard_probe(args):
+    try:
+        basic=dict(args,stid='KMIA',hfmetars=0,recent=120)
+        data=json.loads(feeds.fetch('https://api.synopticdata.com/v2/stations/timeseries?'+urlencode(basic)))
+        if data.get('STATION'):
+            print('Standard Miami observations available. Check five-station or high-frequency permissions.')
+        else:
+            explain(data)
+    except HTTPError as exc:
+        print('Standard Miami query HTTP',exc.code)
+        try:
+            explain(json.loads(exc.read(8192)))
+        except Exception:
+            pass
+    except Exception:
+        print('Standard query inconclusive.')
+
+
 def check(token):
     args=dict(stid=','.join(feeds.STATIONS),recent=45,units='metric',
               hfmetars=1,vars='air_temp',token=token)
@@ -22,6 +56,12 @@ def check(token):
         rows=feeds.direct(payload)
     except HTTPError as exc:
         print('Synoptic HTTP',exc.code,{401:'Check the public token.',403:'Check account and dataset access.',429:'Quota or rate limit reached.'}.get(exc.code,'Request failed.'))
+        if exc.code==403:
+            try:
+                explain(json.loads(exc.read(8192)))
+            except Exception:
+                pass
+            standard_probe(args)
         return False
     except Exception as exc:
         print('Connection or data format problem',type(exc).__name__)
