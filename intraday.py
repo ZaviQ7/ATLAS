@@ -64,20 +64,28 @@ def estimate(city,weather,now,prior=None):
     temps = {s:round(32+1.8*w['temp'],3) for s,w in sorted(reports.items())}
     hourly = {local(s,city).hour:t for s,t in temps.items()}
     high,low = max(temps.values()),min(temps.values())
+    # HF METAR temperatures are whole Celsius. Allow half a degree in
+    # either direction before enforcing a Fahrenheit settlement constraint.
+    def margin(s):
+        return .9 if reports[s].get('source')=='NOAA MADIS' else 0
+    floor=max(t-margin(s) for s,t in temps.items())
+    ceiling=min(t+margin(s) for s,t in temps.items())
     if prior and "max" in prior and prior['day']==str(day):
         if stamp<prior['stamp']:
             raise ValueError('Station response is older than saved reading')
         # Retain an earlier extreme through temporary gaps in the feed.
         high,low = max(prior['max'],high),min(prior['min'],low)
+        floor=max(floor,prior.get('floor',prior['max']))
+        ceiling=min(ceiling,prior.get('ceiling',prior['min']))
     out = dict(day=str(day),station=station,stamp=stamp,temp=temps[stamp],max=high,min=low,
-               hours=len(hourly),expected=hour+1,checked=now)
+               floor=round(floor,3),ceiling=round(ceiling,3),hours=len(hourly),expected=hour+1,checked=now)
     if now-stamp>5400:
         out['error']='Reading older than 90 min'
     elif latest.get('dewp') is None or latest.get('wspd') is None:
         out['error']='Missing dew point or wind'
     else:
         trend = temps[stamp]-hourly.get(hour-1,temps[stamp])
-        for kind,bound in [('high',high),('low',low)]:
+        for kind,bound in [('high',out['floor']),('low',out['ceiling'])]:
             out[kind]=forecast(city,day,hour,latest,trend,bound,kind)
     return out
 
