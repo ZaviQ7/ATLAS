@@ -17,7 +17,7 @@ td.bar{background:linear-gradient(90deg,#23514c var(--n),transparent var(--n));c
 #wx b{font-size:21px} #wx div{min-width:21%}#wx small{font-size:12px}
 @media(max-width:480px){#wx b{font-size:17px}#wx{gap:5px}#wx small{font-size:11px}#markets td,#markets th{font-size:11px}}
 </style>
-<header><strong><span>◭</span> ATLAS</strong><small class=tiny>PAPER TRADING / V5</small><small id=health>Connecting…</small></header>
+<header><strong><span>◭</span> ATLAS</strong><small class=tiny>PAPER TRADING / V6</small><small id=health>Connecting…</small></header>
 <nav><div><button id=hi>Daily highs</button> <button id=lo>Daily lows</button></div><select id=city aria-label=Station></select></nav>
 <section><div class=line><h2 id=st>Station</h2><small id=age></small></div>
 <div id=wx></div><small id=note></small><p id=feeds></p>
@@ -31,7 +31,7 @@ td.bar{background:linear-gradient(90deg,#23514c var(--n),transparent var(--n));c
 <div class=pair><section><h2>City results</h2><div id=cities></div></section>
 <section><h2>Calibration · YES brackets</h2><div id=cal></div></section></div>
 <section><h2>Collector health</h2><div id=storage></div><p id=issues></p></section>
-<footer>Times shown in Eastern time. Original probabilities stay fixed. Live estimates use available station reports, which can miss extremes or differ from Kalshi settlement. Paper entries and calibration use the original forecasts. Market columns are YES bid and ask in cents. Late forecasts and the separate Miami lag test are excluded from performance. Paper costs include 3¢ for fees and slippage. Data refreshes every 2 minutes.</footer>
+<footer>Times shown in Eastern time. Original probabilities stay fixed. NOAA MADIS reports are rounded to whole °C. ATLAS allows ±0.9°F on those readings when bounding outcomes. Live estimates use available station reports, which can miss extremes or differ from Kalshi settlement. Paper entries and calibration use the original forecasts. Market columns are YES bid and ask in cents. Late forecasts and the separate Miami lag test are excluded from performance. Paper costs include 3¢ for fees and slippage. Data refreshes every 2 minutes.</footer>
 <script>
 const $=id=>document.getElementById(id),names={MIA:'Miami',ATL:'Atlanta',PHIL:'Philadelphia',AUS:'Austin',PHX:'Phoenix'}
 const token=location.hash.slice(1)||sessionStorage.atlas
@@ -61,7 +61,7 @@ function draw(){
  $('age').textContent=age==null?'Waiting for airport data':(fresh?'':'Stale · ')+fmt(wx.stamp)+' · '+age+'m ago'
  const f=v=>v==null?'—':Number(v.toFixed(1))+'°F'
  $('wx').innerHTML=[['Latest',wx?.temp],['Low so far',wx?.min],['High so far',wx?.max],['Live '+kind,model?.median]].map(([l,v],j)=>'<div><small>'+l+'</small><b class="'+(j===3?'good':'')+'">'+f(v)+'</b></div>').join('')
- $('note').textContent=(wx?.error||(!fresh?'Live probabilities paused':wx.hours+' of '+wx.expected+' hours observed · checked '+fmt(wx.checked)))+' · Provisional station data'
+ $('note').textContent=(wx?.error||(!fresh?'Live probabilities paused':wx.hours+' of '+wx.expected+' hours observed · checked '+fmt(wx.checked)))+' · Provisional station data'+(wx?.source==='NOAA MADIS'?' · ±0.9°F rounding':'')
  const sources=wx?.feeds?.times||{},status=wx?.feeds?.status||{}
  $('feeds').textContent='Selected · '+(wx?.source||'Waiting')+'   /   '+Object.entries(sources).map(([k,t])=>k+' '+Math.max(0,Math.floor((now-t)/60))+'m').join(' · ')
  $('diag').textContent=Object.entries(status).map(([k,v])=>k+' · '+v).join(' / ')||'Waiting for the next poll'
