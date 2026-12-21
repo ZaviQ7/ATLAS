@@ -43,7 +43,7 @@ class FeedTests(unittest.TestCase):
         s='station,valid,tmpf,dwpf,sknt,skyc1\nMIA,2026-12-21 17:35,78,65,5,FEW'
         rows=f.iem(s)
         old=f.reading('METAR','KMIA',iso(NOW-2600),76,65,5)
-        with patch.object(f,'fetch',side_effect=lambda url:s if url==f.IEM else f.json.dumps([old])),patch.object(f,'DB',self.root/'none'),patch.object(f.time,'time',return_value=NOW):
+        with patch.object(f.madis,'collect',return_value=[]),patch.object(f,'fetch',side_effect=lambda url:s if url==f.IEM else f.json.dumps([old])),patch.object(f,'DB',self.root/'none'),patch.object(f.time,'time',return_value=NOW):
             weather,details,models=f.collect('metar',False)
         self.assertEqual(v.estimate('MIA',weather,NOW)['temp'],78)
         v.update(weather,NOW,details,models)
