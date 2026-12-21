@@ -103,7 +103,7 @@ def collect_models():
                         lo,hi=quotes[ticker][:2]
                         if not wx.get('feeds') or wx.get('error') or not 0<=time.time()-wx.get('stamp',0)<=1200:
                             item['blocked']='stale observation'
-                        elif (high and math.floor(wx['max']+.5)>hi) or (not high and math.floor(wx['min']+.5)<lo):
+                        elif (high and math.floor(wx.get('floor',wx['max'])+.5)>hi) or (not high and math.floor(wx.get('ceiling',wx['min'])+.5)<lo):
                             item['blocked']='bracket outside observed range'
                         if item.get('blocked'):
                             item.pop('paper')
