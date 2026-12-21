@@ -9,7 +9,7 @@ mkdir -p "$base" "$units"
 ip=${ATLAS_IP:-$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' | head -1)}
 python3 -c 'import sys,ipaddress; ip=ipaddress.IPv4Address(sys.argv[1]); assert ip.is_private' "$ip"
 python3 -B feeds.py
-for f in feeds.py intraday.py server4.py board4.html live_low.json live_high.json engine.py miami.py atlas.py dashboard.py high_model.json v2_model.json board.html; do
+for f in madis.py feeds.py intraday.py server4.py board4.html live_low.json live_high.json engine.py miami.py atlas.py dashboard.py high_model.json v2_model.json board.html; do
     install -m 600 "$f" "$base/$f.new"
     mv "$base/$f.new" "$base/$f"
 done
