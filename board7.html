@@ -1,0 +1,177 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>ATLAS · Weather lab</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:22px;background:#0a1015;color:#edf4f5;font:15px/1.5 system-ui;--mint:#62e7c1;--gold:#ffba69;--dim:#9aadbb;--line:#273642;color-scheme:dark}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:20px;border-bottom:1px solid var(--line)}strong{letter-spacing:4px;font-size:21px}strong span,.good{color:var(--mint)}small,footer,p{color:var(--dim);font-size:13px}button,select{font:inherit;border:1px solid var(--line);background:#121e27;border-radius:8px;color:inherit;padding:9px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--mint);color:#091919;border-color:transparent}
+nav{margin:22px 0 15px}.grid,.pair{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}.pair{grid-template-columns:1.2fr 1fr}
+section{min-width:0;background:linear-gradient(120deg,#14212a,#101921);border:1px solid var(--line);padding:18px;border-radius:13px}
+h2{font-size:16px;margin:0 0 10px}b{display:block;font:600 26px/1.4 system-ui;font-variant-numeric:tabular-nums}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 2px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--dim);font-weight:500}td:first-child,th:first-child{text-align:left}
+td.bar{background:linear-gradient(90deg,#23514c var(--n),transparent var(--n));color:var(--mint)}
+.warn{color:var(--gold)}svg{width:100%;display:block}footer{margin:18px 0}#profit{min-height:130px}.blank{padding:32px 0;color:var(--dim)}.tiny{font:12px monospace;letter-spacing:1px}
+@media(max-width:740px){body{padding:13px}.grid{grid-template-columns:repeat(2,1fr)}.pair{grid-template-columns:1fr}section{padding:13px}b{font-size:22px}td,th{font-size:12px}button,select{padding:8px 10px}header small{font-size:11px}}
+#wx{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;margin:8px 0 12px}
+#wx b{font-size:21px} #wx div{min-width:21%}#wx small{font-size:12px}
+@media(max-width:480px){#wx b{font-size:17px}#wx{gap:5px}#wx small{font-size:11px}#markets td,#markets th{font-size:11px}}
+#race{border-color:#296357;background:linear-gradient(130deg,#122a2c,#101921 65%)}
+#ledger td:first-child{font-weight:650;color:var(--mint)}#ledger tr:nth-child(2) td:first-child{color:#acbbce}#ledger tr:nth-child(4) td:first-child{color:var(--gold)}
+#ledger td{font-variant-numeric:tabular-nums}#activity,#bench,#ledger,#scan{overflow-x:auto}#scan td,#activity td{white-space:nowrap}#arms p{margin-top:0}summary{cursor:pointer}#bench{padding-top:8px}
+@media(max-width:520px){#ledger td,#activity td,#scan td,#bench td{font-size:11px}}
+</style>
+<header><strong><span>◭</span> ATLAS</strong><small class=tiny>PAPER TRADING / V7</small><small id=health>Connecting…</small></header>
+<nav><div><button id=hi>Daily highs</button> <button id=lo>Daily lows</button></div><select id=city aria-label=Station></select></nav>
+<section id="race">
+<div class=line><h2>Strategy comparison</h2><small id=scope></small></div>
+<div id=ledger></div><p id=explain></p>
+<div id=arms></div>
+<details><summary>Matched forecast scores and price movement</summary>
+<div id=bench></div><p>Negative Δ means the model beat the midpoint on those observations. Each contract needs a two-sided quote to count. Gap tests use differences of at least 15 percentage points. Positive CLV means the last liquid midpoint in the final 30 minutes exceeded modeled entry cost.</p></details>
+</section>
+<div class=pair><section><div class=line><h2 id=scantitle>Last shared scan</h2><small id=scanat></small></div>
+<div id=scan></div><p id=why></p></section><section><h2>Paper activity · all cities</h2><div id=activity></div></section></div>
+<section><div class=line><h2 id=st>Station</h2><small id=age></small></div>
+<div id=wx></div><small id=note></small><p id=feeds></p>
+<details><summary>Feed diagnostics</summary><p id=diag></p></details></section>
+<section style="margin-top:12px"><div class=line><h2>Hourly outlook</h2><small id=run></small></div>
+<div id=sky></div><small>Open-Meteo · gfs_hrrr forecast, independent of ATLAS probabilities. All times Eastern.</small></section>
+<div class=pair><section><div class=line><h2 id=title>Forecast</h2><small id=quote></small></div><div id=markets></div></section>
+<section><h2>Legacy · settled profit</h2><div id=profit></div><h2>Legacy · open positions</h2><div id=positions></div></section></div>
+<p>Original paper strategy · all five cities</p><div id=metrics class=grid></div>
+<section><h2>Forecast comparison</h2><div id=paired></div></section>
+<div class=pair><section><h2>City results</h2><div id=cities></div></section>
+<section><h2>Calibration · YES brackets</h2><div id=cal></div></section></div>
+<section><h2>Collector health</h2><div id=storage></div><p id=issues></p></section>
+<footer>Times shown in Eastern time. Original probabilities stay fixed. NOAA MADIS reports are rounded to whole °C. ATLAS allows ±0.9°F on those readings when bounding outcomes. Live estimates use available station reports, which can miss extremes or differ from Kalshi settlement. Legacy results are separate from v7. Market columns are YES bid and ask in cents. Late starts count only for new v7 scans after capture. The Miami lag test stays separate. Paper costs include 3¢ for fees and slippage. Data refreshes every 2 minutes.</footer>
+<script>
+const $=id=>document.getElementById(id),names={MIA:'Miami',ATL:'Atlanta',PHIL:'Philadelphia',AUS:'Austin',PHX:'Phoenix'}
+const token=location.hash.slice(1)||sessionStorage.atlas
+if(token){sessionStorage.atlas=token;history.replaceState(null,'','/')}
+let prefix='H_',data,live,seq=0
+for(const [k,v] of Object.entries(names))$('city').add(new Option(v,k))
+const fmt=t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+const pct=v=>(100*v).toFixed(1)+'%',money=n=>(n<0?'−':'')+'$'+Math.abs(n).toFixed(2)
+const sum=a=>a.reduce((s,x)=>s+x,0),mean=a=>sum(a)/a.length
+const table=(heads,rows)=>'<table><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'
+const label=([l,h])=>l===-1000?'≤ '+h+'°':h===1000?'≥ '+l+'°':l+'–'+h+'°'
+const pnl=i=>Number((i.winner===i.paper[0])===(i.paper[1]==='yes'))-i.paper[2]
+const key=()=>prefix+$('city').value
+function race(all,city,kind,day){
+ const arms=['Frozen','Live','Guided'],events=all.filter(i=>i.arena),trades=[],bench=[],ledger=[]
+ $('scope').textContent='Daily '+kind+'s · 5 cities · $100 per strategy'
+ for(const i of events){
+   const r=i.arena
+   for(const [arm,t] of Object.entries(r.trades)){
+    const win=i.winner?Number((t.ticker===i.winner)===(t.side==='yes')):null
+    trades.push({...t,arm,city:i.k.replace('H_',''),range:label(i.quotes[t.ticker]),result:t.state==='filled'&&win!=null?win-t.cost:null})
+   }
+ }
+ for(const [j,arm] of arms.entries()){
+   const entries=trades.filter(t=>t.arm===arm&&t.state==='filled'),closed=entries.filter(t=>t.result!=null)
+   const cost=sum(closed.map(t=>t.cost)),net=sum(closed.map(t=>t.result)),open=entries.filter(t=>t.result==null)
+   const marks=entries.filter(t=>t.mark).map(t=>t.mark[1]-t.cost)
+   ledger.push([arm,money(100+net-sum(open.map(t=>t.cost))),open.length,closed.length,money(net),cost?pct(net/cost):'—'])
+   let scores=[],gaps=[]
+   for(const i of events.filter(i=>i.winner)){
+     const keys=Object.keys(i.quotes).sort()
+     let errors=[]
+     for(const s of Object.values(i.arena.scans)){
+       s.rows.forEach(([bid,ask,bq,aq,...ps],k)=>{
+         if(!(0<bid&&bid<ask&&ask<1&&Math.min(bq,aq)>=1&&ask-bid<=.100001))return
+         const mid=(bid+ask)/2,y=Number(keys[k]===i.winner),p=ps[j]
+         const diff=(p-y)**2-(mid-y)**2
+         errors.push(diff)
+         if(Math.abs(p-mid)>=.15)gaps.push(diff)
+       })
+     }
+     if(errors.length)scores.push(mean(errors))
+   }
+   const metric=(a,m=1)=>a.length?(mean(a)*m).toFixed(3)+' ('+a.length+')':'—'
+   bench.push([arm,metric(scores),metric(gaps),metric(marks,100)])
+ }
+ $('ledger').innerHTML=table(['Strategy','Cash','Open','Done','Net','ROI'],ledger)
+ $('explain').textContent='Cash excludes open stakes. Net and ROI use settled entries only. Rolling 120 days.'
+ $('bench').innerHTML=table(['Strategy','Δ Brier','Gap Δ','CLV ¢'],bench)+'<small>Model minus market. Counts show events, bracket comparisons and price marks respectively.</small>'
+ const i=events.find(i=>i.k===key()&&i.day===day),s=i?.arena.last
+ $('scantitle').textContent=names[city]+' · shared scan'
+ $('scanat').textContent=s?fmt(s.at):'Waiting'
+ $('scan').innerHTML=''
+ $('why').textContent=i?.arena.error?'Book unavailable · automatic retry':!s?'Needs a saved forecast, fresh station data and hourly guidance during the scan window.':'Guided combines live probabilities with a distribution centered on the next six hours of temperature guidance and the observed bound. Anchor '+s.guide+'°F.'
+ if(s){
+   const keys=Object.keys(i.quotes).sort()
+   const rows=keys.map((key,k)=>[i.quotes[key],s.rows[k]]).sort((a,b)=>a[0][0]-b[0][0]).map(([q,[bid,ask,bq,aq,...p]])=>[label(q),...p.map(pct),Math.round(bid*100)+' / '+Math.round(ask*100)])
+   $('scan').innerHTML=table(['Range',...arms,'Bid/ask ¢'],rows)
+   const flags=arms.map(arm=>{
+     const t=i.arena.trades[arm]
+     return [arm,t?label(i.quotes[t.ticker])+' '+t.side.toUpperCase():'—',t?fmt(t.at):'—',t?pct(t.edge):'—',t?t.state:'No entry']
+   })
+   $('scan').innerHTML+=table(['Strategy','Pick','Signal ET','Est. edge','Status'],flags)
+ }
+ $('activity').innerHTML=trades.length?table(['City','Strategy','Pick','Cost','Result'],trades.sort((a,b)=>b.at-a.at).slice(0,10).map(t=>[t.city,t.arm,t.range+' '+t.side.toUpperCase(),money(t.cost),t.result!=null?money(t.result):t.state==='filled'?'Open':t.state])):'<p>No paper signals yet. Waiting for a candidate.</p>'
+ $('arms').innerHTML='<p>Frozen uses the original forecast. Live updates on station reports. Guided adds a 50% experimental weather forecast adjustment. Each can hold one contract per event. Signals need an 8-point edge after 3¢ of modeled costs. Pending signals get a second price and size check after 4–10 minutes.</p>'
+}
+
+function draw(){
+ $('hi').setAttribute('aria-pressed',!!prefix);$('lo').setAttribute('aria-pressed',!prefix)
+ if(!data)return
+ let all=data.rows.flatMap(r=>Object.entries(r.sites).filter(([k])=>k.startsWith('H_')===!!prefix).map(([k,i])=>({...i,k,day:r.day})))
+ let valid=all.filter(i=>!i.late),done=valid.filter(i=>i.winner),closed=done.filter(i=>i.paper),open=valid.filter(i=>i.paper&&!i.winner)
+ const net=sum(closed.map(pnl)),cost=sum(closed.map(i=>i.paper[2]))
+ $('metrics').innerHTML=[['Forecasts',valid.length],['Settled trades',closed.length],['Net profit',money(net)],['Return on cost',cost?pct(net/cost):'—']].map(([h,v])=>'<section><small>'+h+'</small><b>'+v+'</b></section>').join('')
+ const city=$('city').value,wx=data.wx[city],day=data.dates[city],kind=prefix?'high':'low'
+ race(all,city,kind,day)
+ const now=Date.now()/1000, age=wx?.stamp?Math.max(0,Math.floor((now-wx.stamp)/60)):null
+ const fresh=age!=null&&!wx.error&&now-wx.stamp<=1200&&now-wx.checked<=900
+ const model=fresh?wx[kind]:null
+ $('st').textContent=names[city]+' · '+(wx?.station||'station')+' · '+day
+ $('age').className=fresh&&age<=10?'good':'warn'
+ $('age').textContent=age==null?'Waiting for airport data':(fresh?'':'Stale · ')+fmt(wx.stamp)+' · '+age+'m ago'
+ const f=v=>v==null?'—':Number(v.toFixed(1))+'°F'
+ $('wx').innerHTML=[['Latest',wx?.temp],['Low so far',wx?.min],['High so far',wx?.max],['Live '+kind,model?.median]].map(([l,v],j)=>'<div><small>'+l+'</small><b class="'+(j===3?'good':'')+'">'+f(v)+'</b></div>').join('')
+ $('note').textContent=(wx?.error||(!fresh?'Live probabilities paused':wx.hours+' of '+wx.expected+' hours observed · checked '+fmt(wx.checked)))+' · Provisional station data'+(wx?.source==='NOAA MADIS'?' · ±0.9°F rounding':'')
+ const sources=wx?.feeds?.times||{},status=wx?.feeds?.status||{}
+ $('feeds').textContent='Selected · '+(wx?.source||'Waiting')+'   /   '+Object.entries(sources).map(([k,t])=>k+' '+Math.max(0,Math.floor((now-t)/60))+'m').join(' · ')
+ $('diag').textContent=Object.entries(status).map(([k,v])=>k+' · '+v).join(' / ')||'Waiting for the next poll'
+ const h=wx?.outlook,points=h&&now-h.at<7200?h.points.filter(r=>r[0]>now):[]
+ $('run').textContent=h?'Fetched '+fmt(h.at):'Waiting for forecast'
+ $('sky').innerHTML=points.length?table(['ET','Temp','Cloud','Solar W/m²'],points.map(([t,v,c,r])=>[fmt(t).split(', ').at(-1),f(v),Math.round(c)+'%',Math.round(r)])):'<p>Hourly guidance unavailable or stale.</p>'
+ let i=all.find(i=>i.k===key()&&i.day===day)
+ if(live&&live.event!==i?.event)i=null
+ const q=live?.book||i?.quotes
+ $('title').textContent='Daily '+kind+' · '+names[city]
+ $('quote').textContent=live?'Market '+fmt(live.at):i?'Captured quotes':'No live quote'
+ $('markets').innerHTML=q?'<table><tr><th>Range °F</th><th>Original</th><th>Live</th><th>Bid</th><th>Ask</th></tr>'+Object.entries(q).sort((a,b)=>a[1][0]-b[1][0]).map(([k,v])=>{
+ let p=i?.probs[k],b=model?sum(Object.entries(model.hist).filter(([t])=>+t>=v[0]&&+t<=v[1]).map(([t,n])=>n))/100:null
+ return '<tr><td>'+label(v)+(i?.winner===k?' ✓':'')+'</td><td>'+(p==null?'—':pct(p))+'</td><td class=bar style="--n:'+pct(b||0)+'">'+(b==null?'—':pct(b))+'</td><td>'+Math.round(v[2]*100)+'¢</td><td>'+Math.round(v[3]*100)+'¢</td></tr>'}).join('')+'</table>':''
+ const pairs=done.filter(i=>i.checkpoint)
+ const score=(i,p)=>sum(Object.entries(p).map(([k,v])=>(v-Number(k===i.winner))**2))
+ $('paired').textContent=(pairs.length?'Original '+mean(pairs.map(i=>score(i,i.probs))).toFixed(3)+' · Updated '+mean(pairs.map(i=>score(i,i.checkpoint.probs))).toFixed(3)+' · '+pairs.length+' paired events. ':'Awaiting paired settlements. ')+'Brier score, lower is better. Updates get later observations at '+(prefix?'3 PM':'6 AM')+' local standard time.'
+ const liquid=done.filter(o=>Object.values(o.quotes).every(v=>v[2]>0&&v[2]<v[3]&&v[3]<1))
+ const delta=liquid.map(o=>{let mid=Object.fromEntries(Object.entries(o.quotes).map(([k,v])=>[k,(v[2]+v[3])/2])),total=sum(Object.values(mid));for(let k in mid)mid[k]/=total;return score(o,o.probs)-score(o,mid)})
+ $('paired').textContent+=' Original minus normalized market midpoint Brier: '+(delta.length?mean(delta).toFixed(3)+' over '+delta.length+' liquid events (negative favors ATLAS).':'waiting for two-sided settled markets.')
+ $('markets').innerHTML+=i?'<p>Original observation '+fmt(i.weather[1])+' · saved '+fmt(i.captured)+' · '+(i.late?'Late • observation only':i.paper?'Paper entry recorded':i.blocked?'Blocked • '+i.blocked:i.signal?'Signal • no confirmed entry':'No qualifying entry')+'</p>':'<p>Waiting for the original '+(prefix?'morning':'overnight')+' forecast.</p>'
+ let series=[0],days=[...new Set(closed.map(i=>i.day))]
+ for(let d of days)series.push(series.at(-1)+sum(closed.filter(i=>i.day===d).map(pnl)))
+ let min=Math.min(...series),max=Math.max(...series),y=v=>120-105*(v-min)/(max-min||1)
+ $('profit').innerHTML=days.length?'<svg viewBox="0 0 350 135"><path stroke="#718591" stroke-dasharray="4 5" d="M0 '+y(0)+'H350"/><polyline fill="none" stroke="#62e7c1" stroke-width="3" points="'+series.map((v,j)=>j*350/days.length+','+y(v)).join(' ')+'"/></svg><p>'+days[0]+' → '+days.at(-1)+' · '+money(min)+' to '+money(max)+'</p>':'<div class=blank>Chart starts with the first settled paper trade.</div>'
+ $('positions').innerHTML=open.length?table(['City','Range','Side','Cost'],open.map(i=>[i.k.replace('H_',''),label(i.quotes[i.paper[0]]),i.paper[1].toUpperCase(),money(i.paper[2])])):'<small>No open entries</small>'
+ $('cities').innerHTML=table(['City','Scored','Trades','Net','ROI'],Object.entries(names).map(([k,n])=>{let c=closed.filter(i=>i.k===prefix+k),v=sum(c.map(pnl)),s=sum(c.map(i=>i.paper[2]));return [n,done.filter(i=>i.k===prefix+k).length,c.length,money(v),s?pct(v/s):'—']}))
+ let bins=[[],[],[],[],[]]
+ for(let i of done)for(let [k,p] of Object.entries(i.probs))bins[Math.min(4,Math.floor(p*5))].push([p,Number(k===i.winner)])
+ $('cal').innerHTML=done.length?table(['Band','Count','Forecast','Actual'],bins.map((b,j)=>[j*20+'–'+(j+1)*20+'%',b.length,...[0,1].map(t=>b.length?pct(mean(b.map(p=>p[t]))):'—')])):'<p>Official outcomes will populate this table.</p>'
+ let stale=Date.now()/1000-data.last>900
+ $('health').className=stale?'warn':'good';$('health').textContent=stale?'Check sampler':'● Sampling'
+ $('storage').textContent='Last Miami sample '+(data.last?fmt(data.last):'pending')+' · '+(data.size/1048576).toFixed(2)+' / 30 MiB · '+(data.free/1073741824).toFixed(1)+' GiB free'
+ $('issues').textContent=Object.entries(data.rows.at(-1)||{}).filter(([k])=>!['sites','day'].includes(k)).map(([k,v])=>k+' '+v).join(' · ')
+}
+async function get(path){let r=await fetch(path,{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error(r.status);return r.json()}
+async function refresh(){
+ let id=++seq;live=null;draw()
+ try{let d=await get('/state');if(seq!==id)return;data=d;draw()}catch(e){$('health').textContent='Reconnect with private link';return}
+ try{let b=await get('/quotes/'+key());if(seq===id&&b.day===data.dates[$('city').value]){live=b;draw()}}catch{}
+}
+$('hi').onclick=()=>{prefix='H_';refresh()};$('lo').onclick=()=>{prefix='';refresh()};$('city').onchange=refresh
+refresh();setInterval(refresh,120000)
+</script></html>
