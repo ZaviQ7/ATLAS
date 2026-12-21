@@ -64,7 +64,7 @@ def estimate(city,weather,now,prior=None):
     temps = {s:round(32+1.8*w['temp'],3) for s,w in sorted(reports.items())}
     hourly = {local(s,city).hour:t for s,t in temps.items()}
     high,low = max(temps.values()),min(temps.values())
-    if prior and prior['day']==str(day):
+    if prior and "max" in prior and prior['day']==str(day):
         if stamp<prior['stamp']:
             raise ValueError('Station response is older than saved reading')
         # Retain an earlier extreme through temporary gaps in the feed.
@@ -97,7 +97,7 @@ def checkpoint(record,city,item,now):
             original['checkpoint']=dict(at=now,stamp=item['stamp'],probs=probs)
 
 
-def update(weather,now):
+def update(weather,now,details=None,models=None):
     m.room()
     m.ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
     with (m.ROOT/'lock').open('a') as lock:
@@ -115,18 +115,43 @@ def update(weather,now):
             for city in cities:
                 try:
                     item=estimate(city,weather,now,runs.get(city))
+                    if details is not None:
+                        if now-item['stamp']>1200:
+                            item['error']='Delayed observation (over 20 min)'
+                            item.pop('high',None)
+                            item.pop('low',None)
+                        previous=runs.get(city,{})
+                        if 'outlook' in previous:
+                            item['outlook']=previous['outlook']
                     runs[city]=item
                     checkpoint(record,city,item,now)
                 except (ValueError,KeyError,TypeError,IndexError) as exc:
                     item=runs.setdefault(city,dict(day=str(day),stamp=0))
                     item['error']=str(exc)[:80]
                     item['checked']=now
+                if details is not None:
+                    item['feeds']=details[city]
+                    item['source']=next((r['source'] for r in reversed(weather)
+                        if r.get('icaoId')==e.a.SITES[city][0] and r.get('obsTime')==item['stamp']),item.get('source','Unavailable'))
+                    if city in models:
+                        item['outlook']=models[city]
             e.a.store(path,record)
 
 
 def refresh():
-    weather=m.get(URL)
-    update(weather,int(time.time()))
+    import feeds
+    m.room()
+    now=int(time.time())
+    need=False
+    for c in e.a.SITES:
+        day=local(now,c).date()
+        path=m.ROOT/f'low-{day.toordinal()%120:03}.gz'
+        row=m.load(path) if path.exists() else {}
+        last=row.get('intraday',{}).get(c,{}).get('outlook',{}).get('at',0)
+        if now-last>=3600:
+            need=True
+    weather,details,models=feeds.collect(URL,need)
+    update(weather,int(time.time()),details,models)
 
 
 def report():
@@ -137,7 +162,11 @@ def report():
         path=m.ROOT/f'low-{day.toordinal()%120:03}.gz'
         r=m.load(path) if path.exists() else {}
         i=r.get('intraday',{}).get(city,{}) if r.get('day')==str(day) else {}
-        if i.get('error') or not i or now-i['stamp']>5400:
+        if i.get('feeds'):
+            print(city,'|',i.get('source'), '|', ', '.join(k+' '+str(round((now-t)/60))+'m' for k,t in i['feeds']['times'].items()))
+            if city=='MIA':
+                print('Feed status',i['feeds']['status'])
+        if i.get('error') or not i or now-i['stamp']>1200:
             print(city,i.get('error','Waiting for fresh weather'))
         else:
             print(city,round((now-i['stamp'])/60),'min old | observed',i['min'],'to',i['max'],
